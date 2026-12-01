@@ -3086,7 +3086,8 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
       const isFuture=new Date(y,m-1,1)>today;
       return{lbl,dates,isFuture,isTotal:false};
     });
-    allDates=ALL_TRAINING_DATES;
+    // TOTAL: només fins avui, no tot l'any
+    allDates=ALL_TRAINING_DATES.filter(d=>new Date(d+"T12:00:00")<=today);
     titlePeriod="Temporada 2026-27";
     fname="Assistencia_Temporada_2026-27.pdf";
   } else {
@@ -3142,10 +3143,10 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
   };
   const getColW=(i)=>i===nCols-1?totalColW:colW;
 
-  // Files per jugador: 4 files × rowH + gap
+  // Files per jugador: 5 files (dies + 4 stats) + gap
   const rowH=4.5;  // alçada de cada sub-fila
   const nameRowH=5.5; // primera fila (nom jugador) lleugerament més alta
-  const playerH=nameRowH+rowH*3; // total per jugador (1 nom + 3 stats)
+  const playerH=nameRowH+rowH*4; // total per jugador (1 nom + 4 stats)
   const playerGap=1.5;
 
   // ── Funció per dibuixar la capçalera de la pàgina ─────────────────────────
@@ -3188,14 +3189,20 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
 
   // ── Dibuixar jugadors ─────────────────────────────────────────────────────
   const STAT_ROWS=[
-    {key:"days",  lbl:"Dies entren.",  color:C.muted, bold:false,
+    {key:"days",  lbl:"Dies entren.",  color:C.muted,      bold:false, isDays:true,
       val:(dates,pid)=>dates.length},
-    {key:"pr",    lbl:"Assistencia",  color:C.green, bold:true,
+    {key:"pr",    lbl:"Assistencia",   color:C.green,      bold:true,
       val:(dates,pid)=>dates.filter(d=>(attDates[d]||[]).includes(pid)).length},
-    {key:"inj",   lbl:"Lesio",        color:[230,130,30], bold:false,
+    {key:"inj",   lbl:"Lesio",         color:[230,130,30], bold:false,
       val:(dates,pid)=>dates.filter(d=>(attInjured[d]||[]).includes(pid)).length},
-    {key:"ns",    lbl:"No justificat",color:C.red,   bold:true,
+    {key:"ns",    lbl:"No justificat", color:C.red,        bold:true,
       val:(dates,pid)=>dates.filter(d=>(attNoShow[d]||[]).includes(pid)).length},
+    {key:"ab",    lbl:"Absent just.",  color:C.gray,       bold:false,
+      val:(dates,pid)=>dates.filter(d=>
+        !(attDates[d]||[]).includes(pid)&&
+        !(attInjured[d]||[]).includes(pid)&&
+        !(attNoShow[d]||[]).includes(pid)
+      ).length},
   ];
 
   let currentY=drawPageHeader();
@@ -3249,28 +3256,23 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
           doc.rect(x,ry,w,rh,"F");
         }
 
-        if(ri===0&&!isTotal){
-          // Fila "Dies": nombre d'entrenaments del mes (neutre)
-          doc.setFont("helvetica","normal");doc.setFontSize(6.5);
-          doc.setTextColor(...(val===0?C.muted:C.muted));
+        if(row.isDays){
+          // Fila "Dies entren.": sempre mostra el nombre real de dies planificats
+          doc.setFont("helvetica",isTotal?"bold":"normal");
+          doc.setFontSize(isTotal?7:6.5);
+          doc.setTextColor(...C.muted);
           doc.text(String(val),x+w/2,ry+rh-1.2,{align:"center"});
-        } else if(ri===0&&isTotal){
-          // TOTAL dies
-          doc.setFont("helvetica","bold");doc.setFontSize(7);doc.setTextColor(...C.muted);
-          doc.text(String(val),x+w/2,ry+rh-1.2,{align:"center"});
+        } else if(isFuture&&!isTotal){
+          // Mes futur: guió per a totes les stats
+          doc.setFont("helvetica","normal");doc.setFontSize(6.5);doc.setTextColor(...C.gray);
+          doc.text("-",x+w/2,ry+rh-1.2,{align:"center"});
         } else {
-          // Stats
-          if(isFuture&&val===0){
-            // mes futur sense dades: guió
-            doc.setFont("helvetica","normal");doc.setFontSize(6.5);doc.setTextColor(...C.gray);
-            doc.text("-",x+w/2,ry+rh-1.2,{align:"center"});
-          } else {
-            const valColor=val>0?row.color:C.gray;
-            doc.setFont("helvetica",isTotal?"bold":"normal");
-            doc.setFontSize(isTotal?7.5:7);
-            doc.setTextColor(...valColor);
-            doc.text(String(val),x+w/2,ry+rh-1.2,{align:"center"});
-          }
+          // Stats de mes passat/actual o TOTAL
+          const valColor=val>0?row.color:C.gray;
+          doc.setFont("helvetica",isTotal?"bold":"normal");
+          doc.setFontSize(isTotal?7.5:7);
+          doc.setTextColor(...valColor);
+          doc.text(String(val),x+w/2,ry+rh-1.2,{align:"center"});
         }
       });
     });
@@ -3289,9 +3291,9 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
   doc.text("LLEGENDA:",ML,legY);
   const legItems=[
     {color:C.green,     txt:"Assistencia — present a l'entrenament"},
-    {color:[230,130,30],txt:"Lesio — baixa per lesio (exclosa del %)"},
+    {color:[230,130,30],txt:"Lesio — baixa per lesio (no compta al %)"},
     {color:C.red,       txt:"No justificat — absent sense avis previ"},
-    {color:C.gray,      txt:"– — mes pendent / sense entrenaments"},
+    {color:C.gray,      txt:"Absent just. — falta justificada o no registrada"},
   ];
   let lx=ML+22;
   legItems.forEach(({color,txt})=>{
@@ -3299,7 +3301,7 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
     doc.circle(lx-5,legY-1.5,1.8,"F");
     doc.setFont("helvetica","normal");doc.setFontSize(6);doc.setTextColor(...C.dark);
     doc.text(txt,lx,legY);
-    lx+=65;
+    lx+=66;
   });
   doc.setFont("helvetica","italic");doc.setFontSize(5.5);doc.setTextColor(...C.muted);
   doc.text("* El % no es mostra al PDF pero el calcul exclou els dies de lesio del denominador.",ML,legY+5);
