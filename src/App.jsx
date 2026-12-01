@@ -3190,7 +3190,7 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
   // ── Dibuixar jugadors ─────────────────────────────────────────────────────
   const STAT_ROWS=[
     {key:"days",  lbl:"Dies entren.",  color:C.muted,      bold:false, isDays:true,
-      val:(dates,pid)=>dates.length},
+      val:(dates,pid)=>dates.filter(d=>new Date(d+"T12:00:00")<=today).length},
     {key:"pr",    lbl:"Assistencia",   color:C.green,      bold:true,
       val:(dates,pid)=>dates.filter(d=>(attDates[d]||[]).includes(pid)).length},
     {key:"inj",   lbl:"Lesio",         color:[230,130,30], bold:false,
@@ -3256,8 +3256,12 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
           doc.rect(x,ry,w,rh,"F");
         }
 
-        if(row.isDays){
-          // Fila "Dies entren.": sempre mostra el nombre real de dies planificats
+        if(row.isDays&&isFuture&&!isTotal){
+          // Mes futur: guió també a "Dies entren."
+          doc.setFont("helvetica","normal");doc.setFontSize(6.5);doc.setTextColor(...C.gray);
+          doc.text("-",x+w/2,ry+rh-1.2,{align:"center"});
+        } else if(row.isDays){
+          // Fila "Dies entren.": dies celebrats fins avui
           doc.setFont("helvetica",isTotal?"bold":"normal");
           doc.setFontSize(isTotal?7:6.5);
           doc.setTextColor(...C.muted);
