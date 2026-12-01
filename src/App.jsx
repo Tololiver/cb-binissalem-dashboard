@@ -3086,8 +3086,9 @@ async function exportAttPDF(mode, curMonthDate, players, ALL_TRAINING_DATES, att
       const isFuture=new Date(y,m-1,1)>today;
       return{lbl,dates,isFuture,isTotal:false};
     });
-    // TOTAL: només fins avui, no tot l'any
-    allDates=ALL_TRAINING_DATES.filter(d=>new Date(d+"T12:00:00")<=today);
+    // TOTAL: només dates d'aquesta temporada (≥ Set 2026) i fins avui
+    const seasonStart=new Date("2026-09-01T00:00:00");
+    allDates=ALL_TRAINING_DATES.filter(d=>{const dt=new Date(d+"T12:00:00");return dt>=seasonStart&&dt<=today;});
     titlePeriod="Temporada 2026-27";
     fname="Assistencia_Temporada_2026-27.pdf";
   } else {
